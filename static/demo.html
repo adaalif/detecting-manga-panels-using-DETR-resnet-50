@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DETR Demo - Annotated Results</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1><i class="fas fa-image"></i> DETR Annotated Results Demo</h1>
+            <p>Upload an image to see annotated detection results</p>
+        </header>
+
+        <main class="main-content">
+            <!-- Upload Section -->
+            <section class="upload-section">
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                        <h3>Drop an image here or click to browse</h3>
+                        <p>Get annotated image with bounding boxes</p>
+                        <input type="file" id="fileInput" accept="image/*" style="display: none;">
+                        <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+                            <i class="fas fa-plus"></i> Choose Image
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Controls Section -->
+            <section class="controls-section">
+                <div class="control-group">
+                    <label for="threshold">Confidence Threshold:</label>
+                    <input type="range" id="threshold" min="0.1" max="1.0" step="0.1" value="0.5">
+                    <span id="thresholdValue">0.5</span>
+                </div>
+                <div class="control-group">
+                    <button class="detect-btn" id="detectBtn" disabled>
+                        <i class="fas fa-magic"></i> Get Annotated Image
+                    </button>
+                    <button class="clear-btn" id="clearBtn">
+                        <i class="fas fa-trash"></i> Clear
+                    </button>
+                </div>
+            </section>
+
+            <!-- Results Section -->
+            <section class="results-section" id="resultsSection" style="display: none;">
+                <h2><i class="fas fa-chart-bar"></i> Annotated Results</h2>
+                <div class="annotated-result" id="annotatedResult">
+                    <!-- Annotated image will be displayed here -->
+                </div>
+            </section>
+
+            <!-- Loading Section -->
+            <section class="loading-section" id="loadingSection" style="display: none;">
+                <div class="loading-spinner">
+                    <i class="fas fa-spinner fa-spin"></i>
+                    <p>Processing image...</p>
+                </div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <p>Powered by DETR (DEtection TRansformer) | <a href="/docs" target="_blank">API Documentation</a></p>
+        </footer>
+    </div>
+
+    <script>
+        // Simplified demo script
+        let selectedFile = null;
+        const fileInput = document.getElementById('fileInput');
+        const detectBtn = document.getElementById('detectBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const thresholdSlider = document.getElementById('threshold');
+        const thresholdValue = document.getElementById('thresholdValue');
+        const resultsSection = document.getElementById('resultsSection');
+        const annotatedResult = document.getElementById('annotatedResult');
+        const loadingSection = document.getElementById('loadingSection');
+
+        // Event listeners
+        fileInput.addEventListener('change', handleFileSelect);
+        thresholdSlider.addEventListener('input', () => thresholdValue.textContent = thresholdSlider.value);
+        detectBtn.addEventListener('click', getAnnotatedImage);
+        clearBtn.addEventListener('click', clearAll);
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file && file.type.startsWith('image/')) {
+                selectedFile = file;
+                detectBtn.disabled = false;
+                showNotification('Image selected!', 'success');
+            } else {
+                showNotification('Please select a valid image file.', 'error');
+            }
+        }
+
+        async function getAnnotatedImage() {
+            if (!selectedFile) return;
+
+            showLoading(true);
+            resultsSection.style.display = 'none';
+
+            try {
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+                formData.append('threshold', thresholdSlider.value);
+
+                const response = await fetch('/predict/annotated', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const blob = await response.blob();
+                const imageUrl = URL.createObjectURL(blob);
+
+                annotatedResult.innerHTML = `
+                    <img src="${imageUrl}" alt="Annotated Result" class="result-image">
+                    <div class="result-info">
+                        <h3>Annotated Detection Result</h3>
+                        <p>Bounding boxes show detected text bubbles with confidence scores.</p>
+                    </div>
+                `;
+
+                resultsSection.style.display = 'block';
+                resultsSection.scrollIntoView({ behavior: 'smooth' });
+                showNotification('Annotated image generated successfully!', 'success');
+
+            } catch (error) {
+                console.error('Error:', error);
+                showNotification('Failed to generate annotated image.', 'error');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function clearAll() {
+            selectedFile = null;
+            fileInput.value = '';
+            detectBtn.disabled = true;
+            resultsSection.style.display = 'none';
+            annotatedResult.innerHTML = '';
+            showNotification('Cleared!', 'success');
+        }
+
+        function showLoading(show) {
+            loadingSection.style.display = show ? 'block' : 'none';
+            detectBtn.disabled = show;
+        }
+
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                padding: 15px 20px;
+                border-radius: 8px;
+                color: white;
+                font-weight: bold;
+                z-index: 1000;
+                animation: slideIn 0.3s ease;
+                max-width: 300px;
+            `;
+            
+            const colors = {
+                success: '#28a745',
+                error: '#dc3545',
+                info: '#17a2b8'
+            };
+            notification.style.backgroundColor = colors[type] || colors.info;
+            notification.textContent = message;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.style.animation = 'slideOut 0.3s ease';
+                setTimeout(() => {
+                    if (notification.parentNode) {
+                        notification.parentNode.removeChild(notification);
+                    }
+                }, 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

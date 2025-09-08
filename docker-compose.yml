@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  detr-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: detr-manga-detector
+    ports:
+      - "8000:8000"
+    environment:
+      - DEVICE=cpu
+      - THRESHOLD=0.5
+      - OMP_NUM_THREADS=4
+      - MKL_NUM_THREADS=4
+      - NUMEXPR_NUM_THREADS=4
+      - OPENBLAS_NUM_THREADS=4
+    volumes:
+      # Mount model weights if you want to update them without rebuilding
+      - ./detr_model_weights.pth:/app/detr_model_weights.pth:ro
+      # Mount static files for development (changes reflect immediately)
+      - ./static:/app/static
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; r=requests.get('http://localhost:8000/healthz'); exit(0 if r.status_code==200 else 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    # Resource limits for CPU-only usage
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+    # Performance optimizations
+    shm_size: 1gb
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
